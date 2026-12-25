@@ -24,6 +24,13 @@ each time the tool is opened, so a crash in between repairs itself.
 - On a LightOS version without tool alerts, only the notification is posted. The tool can't detect
   this.
 
+## Checked on the phone
+
+2026-12-25, on a Light Phone III. The README's checklist has the details.
+
+Worked: LightOS asking for the notification permission; the tool coming up by itself at the end of a
+focus with the screen off, also from the home screen; the vibration; the chime; DISMISS and SKIP BREAK.
+
 ## Decided by David, 2026-12-24
 
 - **Name:** repo `light-pomodoro`, package id `io.github.davidnwogu.pomodoro`, label "Pomodoro".
@@ -34,6 +41,8 @@ each time the tool is opened, so a crash in between repairs itself.
 - **The count is for today**, like Pomofocus, whose code shows the count only if it was last updated
   that day.
 - **MIT licence.**
+- **Always dark** (2026-12-25), with no light theme switch. The SDK starts every tool dark and has no call
+  of its own for the phone's theme, so following it isn't on offer.
 
 ## Assumptions
 
@@ -72,7 +81,7 @@ requests, each only when turned on; an interval ending with Settings open; a new
 the vibration request with the screen off while the process was
 alive; the "Alerts are off" line; STOP and RESET leaving no alarm behind; double taps.
 
-Not checked, because it needs LightOS:
+Not checked there, because it needs LightOS:
 
 - LightOS opening the tool and turning the screen on at the end of an interval, and bringing it
   back until DISMISS. Only the same launch intent was sent by hand.
@@ -80,5 +89,5 @@ Not checked, because it needs LightOS:
 - With the process dead, the vibration and sound wait for LightOS to open the tool (they came when the tool was
   opened by hand).
 
-Also not checked: feeling the vibration, hearing the chime, haptic feedback turned off, a phone restart, the light theme, and a full 25 minutes in
-real time.
+Also not checked there: feeling the vibration, hearing the chime, haptic feedback turned off, a phone
+restart, and a full 25 minutes in real time.

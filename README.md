@@ -44,27 +44,33 @@ tool/gradlew-sdk :tool:uploadTool -Pdevice.url=http://<name>.local:54448 \
 
 ## Device checklist
 
-Nothing here has been checked on a Light Phone yet.
-What was checked on an emulator is in [docs/design.md](docs/design.md#checked-on-the-emulator).
+Ticked items were confirmed on a Light Phone III on 2026-12-25, with a temporary build that had a
+1-minute focus. Notes say what was seen of the others. What was checked on an emulator is in
+[docs/design.md](docs/design.md#checked-on-the-emulator).
 
 - [ ] Every state fits, nothing is clipped: ready, focus, focus done (before and after DISMISS),
       break, long break, break done. Watch the two-button bars: the phone's font (Akkurat) is not
       the emulator's, and longer labels got cut off there.
 - [ ] The first START FOCUS asks for notifications. After refusing, the timer still runs and the
-      screen says alerts are off; tapping that line asks again.
-- [ ] Screen off, tool closed: at the end of an interval the screen turns on and shows Pomodoro.
-- [ ] It vibrates at the end with the tool open, with the tool closed, and with the screen off.
-- [ ] With the sound on, the chime is audible, not harsh, and follows the alarm volume.
+      screen says alerts are off; tapping that line asks again. (It asked, and allowing it worked.
+      Refusing wasn't tried.)
+- [x] Screen off, tool closed: at the end of an interval the screen turns on and shows Pomodoro.
+- [ ] It vibrates at the end with the tool open, with the tool closed, and with the screen off. (Yes with
+      the tool open, and with the screen off. Not confirmed from the home screen.)
+- [ ] With the sound on, the chime is audible, not harsh, and follows the alarm volume. (It is audible;
+      the volume wasn't tried.)
 - [ ] Each setting does what it says, including haptic feedback off.
 - [ ] Without DISMISS, the tool is back each time the screen turns on. After DISMISS, or after
-      starting the next interval, it isn't.
+      starting the next interval, it isn't. (Confirmed after DISMISS.)
 - [ ] Leave mid-interval and reopen: the countdown is right.
 - [ ] Restart the phone mid-interval: the countdown is right and the alert still comes.
 - [ ] A full 25 minutes with the phone untouched: the alert is on time.
 - [ ] STOP, SKIP BREAK and RESET leave no alert behind.
-- [ ] Light and dark theme both read well.
 - [ ] Install over an older build (raise `versionCode`): the state is kept.
 - [ ] The next morning the count is back to none.
+
+The tool is always dark, also when the phone uses its light theme: the SDK (v0.4.8) starts every tool
+dark and has no call of its own for the phone's theme.
 
 ## Licence
 
