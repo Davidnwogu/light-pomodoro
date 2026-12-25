@@ -191,7 +191,10 @@ class PomodoroScreen(sealedActivity: SealedLightActivity) :
                 }
                 LightBottomBar(
                     items = state.actions.map { action ->
-                        LightBarButton.Text(text = action.label, onClick = { act(action) })
+                        LightBarButton.Text(
+                            text = action.label(sharesBar = state.actions.size > 1),
+                            onClick = { act(action) },
+                        )
                     },
                 )
             }
@@ -210,12 +213,12 @@ class PomodoroScreen(sealedActivity: SealedLightActivity) :
     }
 }
 
-private val PomodoroAction.label: String
-    get() = when (this) {
-        PomodoroAction.START_FOCUS -> "START FOCUS"
-        PomodoroAction.START_BREAK -> "START BREAK"
-        PomodoroAction.SKIP_BREAK -> "SKIP BREAK"
-        PomodoroAction.STOP -> "STOP"
-        PomodoroAction.DISMISS -> "DISMISS"
-        PomodoroAction.RESET -> "RESET"
-    }
+// Two buttons side by side fit about 10 letters each; "START BREAK" gets cut off.
+private fun PomodoroAction.label(sharesBar: Boolean): String = when (this) {
+    PomodoroAction.START_FOCUS -> if (sharesBar) "NEXT FOCUS" else "START FOCUS"
+    PomodoroAction.START_BREAK -> "TAKE BREAK"
+    PomodoroAction.SKIP_BREAK -> "SKIP BREAK"
+    PomodoroAction.STOP -> "STOP"
+    PomodoroAction.DISMISS -> "DISMISS"
+    PomodoroAction.RESET -> "RESET"
+}

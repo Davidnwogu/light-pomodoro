@@ -45,3 +45,25 @@ Chosen without asking; each is easy to change.
 ## Left out
 
 Adjustable lengths, history, statistics, and naming what you are working on.
+
+## Checked on the emulator
+
+2026-12-24, API 34 AVD, **without the LightOS emulator app**, so nothing played LightOS's part.
+Longer waits were made by moving the emulator's clock forward; there is no short-interval build.
+
+Worked: every screen state; leaving and coming back; the process being killed mid-interval;
+installing an update mid-interval (the alarm was re-armed); the alarm firing on time with the
+process dead and the screen off; the alert's notification appearing, and going away on DISMISS and
+on starting the next interval; the vibration request with the screen off while the process was
+alive; the "Alerts are off" line; STOP and RESET leaving no alarm behind; double taps.
+
+Not checked, because it needs LightOS:
+
+- LightOS opening the tool and turning the screen on at the end of an interval, and bringing it
+  back until DISMISS. Only the same launch intent was sent by hand.
+- The notification permission prompt. Permission was granted with `adb`.
+- With the process dead, the vibration waits for LightOS to open the tool (it came when the tool was
+  opened by hand).
+
+Also not checked: feeling the vibration, a phone restart, the light theme, and a full 25 minutes in
+real time.

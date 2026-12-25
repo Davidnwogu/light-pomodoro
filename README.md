@@ -7,6 +7,9 @@ interval ends the phone lights up, vibrates and shows the tool, even if the tool
 Built with Kotlin and Compose against the [Light SDK](https://github.com/lightphone/light-sdk).
 It keeps its state on the phone, has no network code and collects nothing.
 
+The installed app still lists `INTERNET` and `CAMERA`: the SDK's own libraries (OkHttp, `:sdk:ui`)
+add them to every tool. This tool doesn't ask for or use either.
+
 - SDK tag: `v0.4.8` (pinned worktree `~/workspace/light-sdk-v0.4.8-pomodoro`, created by
   `tool/scripts/sdk-worktree.sh`)
 - Package: `io.github.davidnwogu.pomodoro`
@@ -38,9 +41,11 @@ tool/gradlew-sdk :tool:uploadTool -Pdevice.url=http://<name>.local:54448 \
 ## Device checklist
 
 Nothing here has been checked on a Light Phone yet.
+What was checked on an emulator is in [docs/design.md](docs/design.md#checked-on-the-emulator).
 
 - [ ] Every state fits, nothing is clipped: ready, focus, focus done (before and after DISMISS),
-      break, long break, break done.
+      break, long break, break done. Watch the two-button bars: the phone's font (Akkurat) is not
+      the emulator's, and longer labels got cut off there.
 - [ ] The first START FOCUS asks for notifications. After refusing, the timer still runs and the
       screen says alerts are off; tapping that line asks again.
 - [ ] Screen off, tool closed: at the end of an interval the screen turns on and shows Pomodoro.
