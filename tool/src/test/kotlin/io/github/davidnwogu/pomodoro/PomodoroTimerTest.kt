@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,8 +25,10 @@ class PomodoroTimerTest {
     private val file = File(dir, "state.preferences_pb")
     private val alarm = FakeAlarm()
     private var process = Job()
-    private var store = openStore()
-    private var timer = PomodoroTimer(store, alarm) { now }
+    private var saved = dataStore()
+    private var store = DataStoreCycleStore(saved)
+    private var settings = SettingsStore(saved)
+    private var timer = newTimer()
 
     private class FakeAlarm : IntervalAlarm {
         var at: Long? = null
@@ -48,14 +51,16 @@ class PomodoroTimerTest {
         scope = CoroutineScope(Dispatchers.IO + process),
     ) { file }
 
-    private fun openStore() = DataStoreCycleStore(dataStore())
+    private fun newTimer() = PomodoroTimer(store, alarm, settings::current, { ZoneId.of("UTC") }) { now }
 
     /** Everything in memory is gone; only the file and the system's alarm are left. */
     private suspend fun killProcess() {
         process.cancelAndJoin()
         process = Job()
-        store = openStore()
-        timer = PomodoroTimer(store, alarm) { now }
+        saved = dataStore()
+        store = DataStoreCycleStore(saved)
+        settings = SettingsStore(saved)
+        timer = newTimer()
     }
 
     @AfterTest
@@ -212,5 +217,116 @@ class PomodoroTimerTest {
         val raw = dataStore()
         raw.edit { it[stringPreferencesKey("phase")] = "NOT_A_PHASE" }
         assertEquals(PomodoroCycle(completedFocuses = 3), DataStoreCycleStore(raw).load())
+    }
+
+    @Test
+    fun `skipping a break waits unless the option says to start`() = runBlocking {
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 25 * minute
+        assertEquals(PomodoroPhase.READY, timer.perform(PomodoroAction.SKIP_BREAK).phase)
+        assertNull(alarm.at)
+
+        settings.toggle(PomodoroOption.START_AFTER_SKIP)
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 25 * minute
+        // Passing on the break, then cutting a running one short.
+        val passed = timer.perform(PomodoroAction.SKIP_BREAK)
+        assertEquals(PomodoroPhase.FOCUS_RUNNING, passed.phase)
+        assertEquals(25 * minute, passed.remainingMs(now))
+        assertEquals(now + 25 * minute, alarm.at)
+        now += 25 * minute
+        timer.perform(PomodoroAction.START_BREAK)
+        now += minute
+        val cutShort = timer.perform(PomodoroAction.SKIP_BREAK)
+        assertEquals(PomodoroPhase.FOCUS_RUNNING, cutShort.phase)
+        assertEquals(3, cutShort.completedFocuses)
+        assertEquals(now + 25 * minute, alarm.at)
+    }
+
+    @Test
+    fun `with the option on, a break that runs out still waits`() = runBlocking {
+        settings.toggle(PomodoroOption.START_AFTER_SKIP)
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 25 * minute
+        timer.perform(PomodoroAction.START_BREAK)
+        now += 6 * minute
+        // A late tap on SKIP BREAK lands on a break that is already over.
+        assertEquals(PomodoroPhase.BREAK_DONE, timer.perform(PomodoroAction.SKIP_BREAK).phase)
+    }
+
+    @Test
+    fun `settings have defaults, toggle, and survive the process dying`() = runBlocking {
+        fun PomodoroSettings.on() = PomodoroOption.entries.filter { this[it] }.toSet()
+        assertEquals(
+            setOf(PomodoroOption.ALERT_VIBRATION, PomodoroOption.HAPTIC_FEEDBACK),
+            settings.current().on(),
+        )
+        settings.toggle(PomodoroOption.ALERT_SOUND)
+        settings.toggle(PomodoroOption.ALERT_VIBRATION)
+        killProcess()
+        assertEquals(
+            setOf(PomodoroOption.ALERT_SOUND, PomodoroOption.HAPTIC_FEEDBACK),
+            settings.current().on(),
+        )
+        settings.toggle(PomodoroOption.ALERT_SOUND)
+        assertEquals(setOf(PomodoroOption.HAPTIC_FEEDBACK), settings.current().on())
+    }
+
+    @Test
+    fun `resetting the count keeps the settings`() = runBlocking {
+        settings.toggle(PomodoroOption.ALERT_SOUND)
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 25 * minute
+        timer.perform(PomodoroAction.RESET)
+        assertEquals(PomodoroCycle(), timer.current())
+        assertTrue(settings.current()[PomodoroOption.ALERT_SOUND])
+    }
+
+    // The clock starts at 08:00 UTC.
+    private val untilMidnight = 16 * 60 * minute
+
+    @Test
+    fun `next morning the count is fresh and yesterday's alert is gone`() = runBlocking {
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 26 * minute
+        assertEquals(1, timer.resume().completedFocuses)
+        now += 24 * 60 * minute
+        killProcess()
+        assertEquals(PomodoroCycle(), timer.resume())
+        assertNull(alarm.at)
+    }
+
+    @Test
+    fun `a focus across midnight counts for the new day, tool open or not`() = runBlocking {
+        for (openAtMidnight in listOf(true, false)) {
+            now = 1_800_000_000_000L
+            timer.perform(PomodoroAction.START_FOCUS)
+            now += 25 * minute
+            timer.perform(PomodoroAction.SKIP_BREAK)
+            now += untilMidnight - 35 * minute
+            timer.perform(PomodoroAction.START_FOCUS)
+            if (openAtMidnight) {
+                now += 11 * minute
+                assertEquals(0, timer.current().completedFocuses)
+                now += 14 * minute
+            } else {
+                now += 25 * minute
+                killProcess()
+            }
+            val done = timer.resume()
+            assertEquals(PomodoroPhase.FOCUS_DONE, done.phase)
+            assertEquals(1, done.completedFocuses)
+            timer.perform(PomodoroAction.RESET)
+        }
+    }
+
+    @Test
+    fun `a focus started after a break across midnight does not add to yesterday`() = runBlocking {
+        now += untilMidnight - 28 * minute
+        timer.perform(PomodoroAction.START_FOCUS)
+        now += 25 * minute
+        timer.perform(PomodoroAction.START_BREAK)
+        now += 5 * minute
+        assertEquals(0, timer.perform(PomodoroAction.START_FOCUS).completedFocuses)
     }
 }

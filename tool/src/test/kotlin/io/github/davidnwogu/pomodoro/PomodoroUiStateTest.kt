@@ -34,14 +34,14 @@ class PomodoroUiStateTest {
     fun `names, readout and count`() {
         assertEquals("Focus", ui(ready).interval)
         assertEquals("25:00", ui(ready).readout)
-        assertEquals("No focus intervals done", ui(ready).count)
+        assertEquals("No focus intervals done today", ui(ready).count)
         assertEquals("15:00", ui(focusRunning, t0 + 10 * 60_000).readout)
         assertEquals("Done just now", ui(focusDone).status)
         assertEquals("Done just now, long break next", ui(focusDone.copy(completedFocuses = 4)).status)
-        assertEquals("1 focus interval done", ui(focusDone).count)
+        assertEquals("1 focus interval done today", ui(focusDone).count)
         assertEquals("Break", ui(breakRunning).interval)
         assertEquals("Long break", ui(breakRunning.copy(completedFocuses = 4)).interval)
-        assertEquals("4 focus intervals done", ui(breakRunning.copy(completedFocuses = 4)).count)
+        assertEquals("4 focus intervals done today", ui(breakRunning.copy(completedFocuses = 4)).count)
     }
 
     @Test

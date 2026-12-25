@@ -22,9 +22,9 @@ data class PomodoroUiState(
                 ),
                 status = if (cycle.isDone) doneStatus(cycle, nowMs) else null,
                 count = when (cycle.completedFocuses) {
-                    0 -> "No focus intervals done"
-                    1 -> "1 focus interval done"
-                    else -> "${cycle.completedFocuses} focus intervals done"
+                    0 -> "No focus intervals done today"
+                    1 -> "1 focus interval done today"
+                    else -> "${cycle.completedFocuses} focus intervals done today"
                 },
                 actions = when (cycle.phase) {
                     PomodoroPhase.READY -> listOf(PomodoroAction.START_FOCUS)

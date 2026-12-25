@@ -1,5 +1,8 @@
 package io.github.davidnwogu.pomodoro
 
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -143,5 +146,44 @@ class PomodoroCycleTest {
     @Test
     fun `setting the clock back never shows more than the full length`() {
         assertEquals(focus, PomodoroCycle().startFocus(t0).remainingMs(t0 - 60 * minute))
+    }
+
+    private val zone = ZoneId.of("America/New_York")
+    private fun at(day: Int, time: String) =
+        LocalDate.of(2027, 1, day).atTime(LocalTime.parse(time)).atZone(zone).toInstant().toEpochMilli()
+
+    private fun countedAt(ms: Long, count: Int = 3) = PomodoroCycle(completedFocuses = count, lastFocusAtMs = ms)
+
+    @Test
+    fun `the count lasts until midnight and starts afresh after it`() {
+        val counted = countedAt(at(10, "09:00"))
+        assertEquals(counted, counted.startNewDay(at(10, "23:59"), zone))
+        assertEquals(PomodoroCycle(), counted.startNewDay(at(11, "00:00"), zone))
+    }
+
+    @Test
+    fun `a new day also restarts the way to the long break`() {
+        val next = countedAt(at(10, "17:00")).startNewDay(at(11, "08:00"), zone).startFocus(at(11, "08:00"))
+        assertFalse(next.advance(at(11, "08:25")).breakIsLong)
+    }
+
+    @Test
+    fun `midnight never cuts a running interval short`() {
+        val focusing = countedAt(at(10, "23:00")).startFocus(at(10, "23:50"))
+        val after = focusing.startNewDay(at(11, "00:01"), zone)
+        assertEquals(PomodoroPhase.FOCUS_RUNNING, after.phase)
+        assertEquals(focusing.endsAtMs, after.endsAtMs)
+        assertEquals(0, after.completedFocuses)
+
+        val onBreak = countedAt(at(10, "23:33")).startFocus(at(10, "23:33")).advance(at(10, "23:58"))
+            .startBreak(at(10, "23:58"))
+        assertEquals(onBreak, onBreak.startNewDay(at(11, "00:05"), zone))
+    }
+
+    @Test
+    fun `an interval that ended just before midnight keeps its break for an hour`() {
+        val done = countedAt(at(10, "23:00")).startFocus(at(10, "23:33")).advance(at(10, "23:58"))
+        assertEquals(done, done.startNewDay(at(11, "00:57"), zone))
+        assertEquals(PomodoroCycle(), done.startNewDay(at(11, "00:58"), zone))
     }
 }

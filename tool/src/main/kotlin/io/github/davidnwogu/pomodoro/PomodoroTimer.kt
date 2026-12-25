@@ -1,5 +1,6 @@
 package io.github.davidnwogu.pomodoro
 
+import java.time.ZoneId
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,6 +21,8 @@ interface IntervalAlarm {
 class PomodoroTimer(
     private val store: CycleStore,
     private val alarm: IntervalAlarm,
+    private val settings: suspend () -> PomodoroSettings,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val now: () -> Long,
 ) {
     private val mutex = Mutex()
@@ -56,11 +59,11 @@ class PomodoroTimer(
         val after = when (action) {
             PomodoroAction.START_FOCUS -> before.startFocus(now())
             PomodoroAction.START_BREAK -> before.startBreak(now())
-            PomodoroAction.SKIP_BREAK -> before.skipBreak()
+            PomodoroAction.SKIP_BREAK -> skipBreak(before)
             PomodoroAction.STOP -> before.stopFocus()
             PomodoroAction.DISMISS -> before.dismissAlert()
             PomodoroAction.RESET -> before.reset()
-        }
+        }.startNewDay(now(), zone())
         if (after != before) {
             // Saved before the alarm is touched: a crash in between is repaired by resume().
             save(after)
@@ -71,11 +74,32 @@ class PomodoroTimer(
         return after
     }
 
+    private suspend fun skipBreak(before: PomodoroCycle): PomodoroCycle {
+        val skipped = before.skipBreak()
+        val startNow = skipped != before && settings()[PomodoroOption.START_AFTER_SKIP]
+        return if (startNow) skipped.startFocus(now()) else skipped
+    }
+
     private suspend fun catchUp(): PomodoroCycle {
         val loaded = cycle ?: store.load().also { cycle = it }
-        val advanced = loaded.advance(now())
-        if (advanced != loaded) save(advanced)
-        return advanced
+        // Counts a focus that ended yesterday before starting the new day without it.
+        val current = midnightAware(loaded).startNewDay(now(), zone())
+        if (current != loaded) {
+            save(current)
+            // A new day also ends an alert nobody dismissed.
+            if (current.phase == PomodoroPhase.READY) alarm.cancel()
+        }
+        return current
+    }
+
+    /**
+     * A focus that ran past midnight counts for the day it ended, whether or not the tool was open
+     * at midnight.
+     */
+    private fun midnightAware(loaded: PomodoroCycle): PomodoroCycle {
+        if (loaded.phase != PomodoroPhase.FOCUS_RUNNING) return loaded.advance(now())
+        val end = minOf(now(), loaded.endsAtMs)
+        return loaded.startNewDay(end, zone()).advance(now())
     }
 
     private suspend fun save(next: PomodoroCycle) {

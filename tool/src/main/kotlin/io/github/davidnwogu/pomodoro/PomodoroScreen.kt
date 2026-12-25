@@ -19,9 +19,12 @@ import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
+import com.thelightphone.sdk.audio.DefaultLightAudio
+import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.rememberPermissionRequestLauncher
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightBottomBar
+import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
@@ -35,7 +38,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Why the end of the interval can't reach the user while the tool is closed. */
@@ -43,6 +48,7 @@ enum class AlertProblem { NOT_ALLOWED, REFUSED }
 
 class PomodoroViewModel(
     private val timer: PomodoroTimer,
+    settingsStore: SettingsStore,
     private val canNotify: () -> Boolean,
 ) : LightViewModel<Unit>() {
 
@@ -53,11 +59,15 @@ class PomodoroViewModel(
     private val _alertProblem = MutableStateFlow<AlertProblem?>(null)
     val alertProblem: StateFlow<AlertProblem?> = _alertProblem.asStateFlow()
 
+    val settings: StateFlow<PomodoroSettings?> =
+        settingsStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private var ticker: Job? = null
     private var lastActionMs = 0L
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
         super.onScreenShow(screen)
+        viewModelScope.launch { IntervalAlerts.signalIfDue() }
         startTicking()
     }
 
@@ -118,8 +128,19 @@ class PomodoroViewModel(
 class PomodoroScreen(sealedActivity: SealedLightActivity) :
     LightScreen<Unit, PomodoroViewModel>(sealedActivity) {
 
+    private val settingsStore = SettingsStore(lightContext.dataStore)
+
     init {
-        IntervalAlerts.attach(sealedActivity.vibrator)
+        val audio = DefaultLightAudio(sealedActivity)
+        val sampleRate = audio.capabilities.sampleRate
+        IntervalAlerts.attach(
+            AlertSignals(
+                vibrator = sealedActivity.vibrator,
+                voice = audio.newVoice(LightAudioUsage.Alarm, sampleRate),
+                sampleRate = sampleRate,
+                settings = settingsStore::current,
+            )
+        )
     }
 
     // Asked at most once per visit, so a refusal doesn't bring the prompt back on every start.
@@ -132,8 +153,10 @@ class PomodoroScreen(sealedActivity: SealedLightActivity) :
         timer = PomodoroTimer(
             store = DataStoreCycleStore(lightContext.dataStore),
             alarm = LightIntervalAlarm(lightContext.notifications),
+            settings = settingsStore::current,
             now = System::currentTimeMillis,
         ),
+        settingsStore = settingsStore,
         canNotify = lightContext.notifications::canPostNotifications,
     )
 
@@ -141,6 +164,7 @@ class PomodoroScreen(sealedActivity: SealedLightActivity) :
     override fun Content() {
         val themeColors by LightThemeController.colors.collectAsState()
         val uiState by viewModel.uiState.collectAsState()
+        val settings by viewModel.settings.collectAsState()
         val alertProblem by viewModel.alertProblem.collectAsState()
         val notifyPermission = rememberPermissionRequestLauncher(Manifest.permission.POST_NOTIFICATIONS)
 
@@ -154,49 +178,56 @@ class PomodoroScreen(sealedActivity: SealedLightActivity) :
         }
 
         LightTheme(colors = themeColors) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(LightThemeTokens.colors.background),
-            ) {
-                val state = uiState ?: return@Column
-                LightTopBar(
-                    center = LightTopBarCenter.Text("Pomodoro"),
-                    rightButton = if (state.canReset) {
-                        LightBarButton.Text(text = "RESET", onClick = { act(PomodoroAction.RESET) })
-                    } else {
-                        null
-                    },
-                )
+            WithHaptics(settings) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 1f.gridUnitsAsDp()),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .fillMaxSize()
+                        .background(LightThemeTokens.colors.background),
                 ) {
-                    LightText(text = state.interval, variant = LightTextVariant.Subheading)
-                    LightText(text = state.readout, variant = LightTextVariant.Title, monospace = true)
-                    state.status?.let { Line(it) }
-                    Line(state.count, lighten = true)
-                    when (alertProblem) {
-                        AlertProblem.NOT_ALLOWED -> Line(
-                            "Alerts are off. Tap to allow notifications.",
-                            modifier = Modifier.lightClickable { notifyPermission?.launch() },
-                        )
-                        AlertProblem.REFUSED -> Line("No alert for this one: the phone refused it.")
-                        null -> Unit
+                    val state = uiState ?: return@Column
+                    LightTopBar(
+                        leftButton = LightBarButton.LightIcon(
+                            icon = LightIcons.SETTINGS,
+                            contentDescription = "Settings",
+                            onClick = { navigateTo(::SettingsScreen) },
+                        ),
+                        center = LightTopBarCenter.Text("Pomodoro"),
+                        rightButton = if (state.canReset) {
+                            LightBarButton.Text(text = "RESET", onClick = { act(PomodoroAction.RESET) })
+                        } else {
+                            null
+                        },
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 1f.gridUnitsAsDp()),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        LightText(text = state.interval, variant = LightTextVariant.Subheading)
+                        LightText(text = state.readout, variant = LightTextVariant.Title, monospace = true)
+                        state.status?.let { Line(it) }
+                        Line(state.count, lighten = true)
+                        when (alertProblem) {
+                            AlertProblem.NOT_ALLOWED -> Line(
+                                "Alerts are off. Tap to allow notifications.",
+                                modifier = Modifier.lightClickable { notifyPermission?.launch() },
+                            )
+                            AlertProblem.REFUSED -> Line("No alert for this one: the phone refused it.")
+                            null -> Unit
+                        }
                     }
+                    LightBottomBar(
+                        items = state.actions.map { action ->
+                            LightBarButton.Text(
+                                text = action.label(sharesBar = state.actions.size > 1),
+                                onClick = { act(action) },
+                            )
+                        },
+                    )
                 }
-                LightBottomBar(
-                    items = state.actions.map { action ->
-                        LightBarButton.Text(
-                            text = action.label(sharesBar = state.actions.size > 1),
-                            onClick = { act(action) },
-                        )
-                    },
-                )
             }
         }
     }

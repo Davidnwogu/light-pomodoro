@@ -1,10 +1,16 @@
 package io.github.davidnwogu.pomodoro
 
+import java.time.Instant
+import java.time.ZoneId
+
 object PomodoroDurations {
     const val FOCUS_MS = 25 * 60 * 1000L
     const val SHORT_BREAK_MS = 5 * 60 * 1000L
     const val LONG_BREAK_MS = 15 * 60 * 1000L
     const val FOCUSES_PER_LONG_BREAK = 4
+
+    /** How long an ended interval is kept into a new day, so a break earned at 23:58 can be taken. */
+    const val KEEP_INTO_NEW_DAY_MS = 60 * 60 * 1000L
 }
 
 enum class PomodoroPhase {
@@ -33,7 +39,10 @@ data class PomodoroCycle(
     val phase: PomodoroPhase = PomodoroPhase.READY,
     val startedAtMs: Long = 0L,
     val durationMs: Long = 0L,
+    /** Focus intervals done today; [startNewDay] clears it. */
     val completedFocuses: Int = 0,
+    /** When the last counted focus ended, which is the day the count belongs to. */
+    val lastFocusAtMs: Long = 0L,
     /** The user has dismissed the alert for the interval that just ended. */
     val alertDismissed: Boolean = false,
 ) {
@@ -65,7 +74,11 @@ data class PomodoroCycle(
     fun advance(nowMs: Long): PomodoroCycle = when {
         !isRunning || nowMs < endsAtMs -> this
         phase == PomodoroPhase.FOCUS_RUNNING ->
-            copy(phase = PomodoroPhase.FOCUS_DONE, completedFocuses = completedFocuses + 1)
+            copy(
+                phase = PomodoroPhase.FOCUS_DONE,
+                completedFocuses = completedFocuses + 1,
+                lastFocusAtMs = endsAtMs,
+            )
         else -> copy(phase = PomodoroPhase.BREAK_DONE)
     }
 
@@ -103,8 +116,25 @@ data class PomodoroCycle(
 
     fun dismissAlert(): PomodoroCycle = if (isDone) copy(alertDismissed = true) else this
 
-    /** The only way the count goes back to zero. Not offered while an interval runs. */
+    /**
+     * Starts the count and the cycle afresh once the day of the last focus is over. A running
+     * interval is never cut short, and one that has just ended keeps its break for a while.
+     */
+    fun startNewDay(nowMs: Long, zone: ZoneId): PomodoroCycle {
+        val countIsFromToday = completedFocuses == 0 || dayOf(lastFocusAtMs, zone) == dayOf(nowMs, zone)
+        return when {
+            countIsFromToday || phase == PomodoroPhase.BREAK_RUNNING -> this
+            phase == PomodoroPhase.FOCUS_RUNNING -> copy(completedFocuses = 0, lastFocusAtMs = 0L)
+            isDone && sinceDoneMs(nowMs) < PomodoroDurations.KEEP_INTO_NEW_DAY_MS -> this
+            else -> PomodoroCycle()
+        }
+    }
+
+    private fun dayOf(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+
+    /** Clears the count by hand. Not offered while an interval runs. */
     fun reset(): PomodoroCycle = if (isRunning) this else PomodoroCycle()
 
-    private fun ready() = PomodoroCycle(completedFocuses = completedFocuses)
+    private fun ready() =
+        PomodoroCycle(completedFocuses = completedFocuses, lastFocusAtMs = lastFocusAtMs)
 }
