@@ -22,25 +22,29 @@ each time the tool is opened, so a crash in between repairs itself.
 - On a LightOS version without tool alerts, only the notification is posted. The tool can't detect
   this.
 
+## Decided by David, 2026-12-24
+
+- **Name:** repo `light-pomodoro`, package id `io.github.davidnwogu.pomodoro`, label "Pomodoro".
+- **Skipping a break goes back to ready** and waits for START FOCUS, because nothing should start
+  by itself. (light-stopwatch started the focus straight away.)
+
 ## Assumptions
 
 Chosen without asking; each is easy to change.
 
-1. **Skipping a break goes back to ready**, it doesn't start the focus, because nothing should start
-   by itself. (light-stopwatch started the focus straight away.)
-2. **No pause.** Stopping a focus voids it: no partial credit.
-3. **Skipping the long break forfeits it.** The next one comes after the eighth focus.
-4. **The count never resets by itself**, not even overnight. RESET is in the top bar, only when
+1. **No pause.** Stopping a focus voids it: no partial credit.
+2. **Skipping the long break forfeits it.** The next one comes after the eighth focus.
+3. **The count never resets by itself**, not even overnight. RESET is in the top bar, only when
    nothing is running, and doesn't ask for confirmation.
-5. **Vibration ignores the phone's haptics preference**, which is about touch feedback. Without it
+4. **Vibration ignores the phone's haptics preference**, which is about touch feedback. Without it
    an alert would only be visible. light-stopwatch planned to follow the preference.
-6. **No sound.**
-7. **Notifications are asked for at the first start**, not on opening the tool.
-8. **The screen isn't kept on**; the alarm doesn't need it.
-9. **An ended interval isn't announced again after a restart of the phone.** Opening the tool still
+5. **No sound.**
+6. **Notifications are asked for at the first start**, not on opening the tool.
+7. **The screen isn't kept on**; the alarm doesn't need it.
+8. **An ended interval isn't announced again after a restart of the phone.** Opening the tool still
    shows it as done.
-10. **The phone's clock is trusted.** Changing the time by hand mid-interval moves its end.
-11. Taps within 0.4 s of the previous one are ignored, since buttons change place under the finger.
+9. **The phone's clock is trusted.** Changing the time by hand mid-interval moves its end.
+10. Taps within 0.4 s of the previous one are ignored, since buttons change place under the finger.
 
 ## Left out
 
