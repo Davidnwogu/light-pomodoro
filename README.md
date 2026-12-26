@@ -72,6 +72,10 @@ Ticked items were confirmed on a Light Phone III on 2026-12-25, with a temporary
 The tool is always dark, also when the phone uses its light theme: the SDK (v0.4.8) starts every tool
 dark and has no call of its own for the phone's theme.
 
+## Support
+
+If this tool is useful to you, you can [support my work on Ko-fi](https://ko-fi.com/dnwogu).
+
 ## Licence
 
 [MIT](LICENSE)
