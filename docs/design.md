@@ -26,7 +26,7 @@ each time the tool is opened, so a crash in between repairs itself.
 
 ## Checked on the phone
 
-2026-12-25, on a Light Phone III. The README's checklist has the details.
+2026-12-25, on a Light Phone III.
 
 Worked: LightOS asking for the notification permission; the tool coming up by itself at the end of a
 focus with the screen off, also from the home screen; the vibration; the chime; DISMISS and SKIP BREAK.
